@@ -138,7 +138,7 @@ public final class HudLayout {
         Rec r = find(dragKey);
         if (r == null) { dragKey = null; return; }
         Entry e = entry(dragKey);
-        double mx = mc.mouse.getScaledX(mc.getWindow()), my = mc.mouse.getScaledY(mc.getWindow());
+        double mx = mc.mouse.getX() * mc.getWindow().getScaledWidth() / mc.getWindow().getWidth(), my = mc.mouse.getY() * mc.getWindow().getScaledHeight() / mc.getWindow().getHeight();
         int sw = mc.getWindow().getScaledWidth(), sh = mc.getWindow().getScaledHeight();
         double w = r.w() * e.s, hh = r.h() * e.s;
         double nx = Math.max(0, Math.min(sw - w, mx - grabX));
