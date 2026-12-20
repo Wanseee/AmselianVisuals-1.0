@@ -19,8 +19,9 @@ public final class HandGlow {
     /** Защита от рекурсии: свечение рисуется тем же методом, что и предмет. */
     public static boolean busy = false;
 
-    private static final float[] SCALES = {1.03f, 1.06f, 1.10f};
-    private static final int[] ALPHAS = {170, 100, 50};
+    // Несколько увеличенных копий с убывающей прозрачностью: получается мягкий ореол, повторяющий форму предмета.
+    private static final float[] SCALES = {1.02f, 1.045f, 1.075f, 1.11f, 1.15f};
+    private static final int[] ALPHAS = {190, 140, 95, 55, 25};
     private static final int FULL_LIGHT = 0xF000F0;
 
     private HandGlow() {}
@@ -47,7 +48,8 @@ public final class HandGlow {
         int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
         for (int i = 0; i < SCALES.length; i++) {
             final int alpha = ALPHAS[i];
-            VertexConsumerProvider tinted = layer -> new Tint(consumers.getBuffer(RenderLayer.getTextBackground()), r, g, b, alpha);
+            // Берём слой, который запросил сам предмет (его текстуру), а не сплошной фон: иначе выходят квадраты.
+            VertexConsumerProvider tinted = layer -> new Tint(consumers.getBuffer(layer), r, g, b, alpha);
             matrices.push();
             matrices.scale(SCALES[i], SCALES[i], SCALES[i]);
             renderer.renderItem(entity, stack, mode, left, matrices, tinted, FULL_LIGHT);
