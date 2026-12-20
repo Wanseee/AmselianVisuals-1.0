@@ -10,6 +10,7 @@ import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -74,10 +75,19 @@ public final class BlockOutlineRenderer {
         }
     }
 
+    /** Дистанция, на которую обводка ищет блок (в блоках). */
+    private static final double REACH = 5.0;
+
     public static void render(WorldRenderContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (!AmselianConfig.blockOutline || mc.world == null || mc.player == null || ctx.consumers() == null) return;
-        HitResult hr = mc.crosshairTarget;
+        // Луч строим от камеры вдоль её взгляда, а не берём прицел: обводка идёт по блоку, на который реально смотрят,
+        // и пропадает, если взгляд направлен мимо блоков.
+        Camera look0 = mc.gameRenderer.getCamera();
+        Vec3d eye = look0.getPos();
+        Vec3d dir = Vec3d.fromPolar(look0.getPitch(), look0.getYaw());
+        HitResult hr = mc.world.raycast(new RaycastContext(eye, eye.add(dir.multiply(REACH)),
+                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, mc.player));
         if (!(hr instanceof BlockHitResult bhr) || hr.getType() != HitResult.Type.BLOCK) return;
         BlockPos pos = bhr.getBlockPos();
         BlockState st = mc.world.getBlockState(pos);
