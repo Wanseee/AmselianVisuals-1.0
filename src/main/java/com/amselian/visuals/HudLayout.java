@@ -52,7 +52,17 @@ public final class HudLayout {
         try {
             if (Files.exists(FILE)) {
                 Map<String, Entry> m = GSON.fromJson(Files.readString(FILE), new TypeToken<HashMap<String, Entry>>() {}.getType());
-                if (m != null) layout.putAll(m);
+                if (m != null) {
+                    // Защита от испорченной раскладки: нулевой или огромный масштаб и сдвиг за экран прячут панель навсегда.
+                    for (Map.Entry<String, Entry> en : m.entrySet()) {
+                        Entry e = en.getValue();
+                        if (e == null) continue;
+                        if (!Float.isFinite(e.s) || e.s < MIN || e.s > MAX) e.s = 1f;
+                        if (Math.abs(e.dx) > 3000) e.dx = 0;
+                        if (Math.abs(e.dy) > 3000) e.dy = 0;
+                    }
+                    layout.putAll(m);
+                }
             }
         } catch (Exception ignored) {}
     }
