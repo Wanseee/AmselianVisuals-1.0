@@ -63,7 +63,7 @@ public class AmselianVisuals implements ClientModInitializer {
         WorldRenderEvents.AFTER_ENTITIES.register(AuroraRenderer::render);
         WorldRenderEvents.AFTER_ENTITIES.register(HitboxRenderer::render);
         WorldRenderEvents.AFTER_ENTITIES.register(JumpCircle::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(BlockOutlineRenderer::render);
+        BlockOutlineRenderer.init();
         WorldRenderEvents.AFTER_ENTITIES.register(Graffiti::render);
         graffitiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.amselian_visuals.graffiti", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, "category.amselian_visuals"));
