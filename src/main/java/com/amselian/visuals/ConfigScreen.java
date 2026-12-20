@@ -48,6 +48,10 @@ public class ConfigScreen extends Screen {
     private int scroll = 0;
     private int x0, y0, ww, wh;
     private Mod settings = null;
+    // Время открытия окна и панели настроек: по нему считается плавная анимация.
+    private long openedAt = System.currentTimeMillis();
+    private long settingsAt = 0L;
+    private static float anim(long since) { return Math.min(1f, (System.currentTimeMillis() - since) / 220f); }
     private boolean nameFocus = false;
     private String cfgName = "";
     private List<String> saved = new ArrayList<>();
@@ -212,6 +216,7 @@ public class ConfigScreen extends Screen {
     public void render(DrawContext ctx, int mx, int my, float delta) {
         layout();
         renderBackground(ctx, mx, my, delta);
+        HudAnim.begin(ctx, anim(openedAt), x0, y0, ww, wh);
         rr(ctx, x0, y0, x0 + ww, y0 + wh, 12, BG);
         rr(ctx, x0, y0, x0 + SW, y0 + wh, 12, SIDE);
         ctx.fill(x0 + SW - 12, y0, x0 + SW, y0 + wh, SIDE);
@@ -292,6 +297,7 @@ public class ConfigScreen extends Screen {
         ctx.disableScissor();
         if ((tab == 0 || tab == 2) && query.isEmpty() && settings == null) txt(ctx, "ПКМ по модулю — настройки", listLeft() + 4, y0 + wh - 18, MUTED);
         if (settings != null) renderSettings(ctx);
+        HudAnim.end(ctx);
     }
 
     // ---------- вкладка Friends: кристалл над друзьями ----------
@@ -605,6 +611,7 @@ public class ConfigScreen extends Screen {
         Opts o = settings.opts;
         int px = panelX(), py = panelY();
         rr(ctx, x0, y0, x0 + ww, y0 + wh, 8, 0x99000000);
+        HudAnim.begin(ctx, anim(settingsAt), px, py, 181, 113);
         rr(ctx, px - 1, py - 1, px + 181, py + 113, 9, 0xFF3A2F5A);
         rr(ctx, px, py, px + 180, py + 112, 8, FIELD);
         bold(ctx, settings.name, px + 10, py + 8, LAV);
@@ -632,6 +639,7 @@ public class ConfigScreen extends Screen {
         String label = "< " + modes[o.mode().getAsInt() % modes.length] + " >";
         txt(ctx, label, px + 90 - textRenderer.getWidth(label) / 2, py + 77, TEXT);
         txt(ctx, "ПКМ / Esc — закрыть", px + 10, py + 98, MUTED);
+        HudAnim.end(ctx);
     }
 
     private boolean panelClick(double mx, double my, int button) {
@@ -670,6 +678,7 @@ public class ConfigScreen extends Screen {
                 for (int i = 0; i < v.size(); i++) {
                     if (in(mx, my, itemX(i), itemY(i), itemX(i) + colW(), itemY(i) + 29) && v.get(i).opts != null) {
                         settings = v.get(i);
+                        settingsAt = System.currentTimeMillis();
                         return true;
                     }
                 }
