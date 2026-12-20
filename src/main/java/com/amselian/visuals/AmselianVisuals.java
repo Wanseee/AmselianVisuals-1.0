@@ -34,6 +34,7 @@ public class AmselianVisuals implements ClientModInitializer {
     public static KeyBinding zoomHold() { return zoomHold; }
 
     public static KeyBinding zoomToggle() { return zoomToggle; }
+    public static KeyBinding graffitiKey() { return graffitiKey; }
 
     public static KeyBinding menuKey() { return menuKey; }
 
