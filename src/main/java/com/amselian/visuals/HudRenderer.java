@@ -4,15 +4,19 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -28,16 +32,43 @@ public final class HudRenderer {
 
     private HudRenderer() {}
 
+    private static final Identifier LOGO = Identifier.of("amselian_visuals", "textures/gui/logo.png");
+
+    /** Примеры зелий: показываются в чате, чтобы элемент можно было перетащить даже без реальных эффектов. */
+    private static List<StatusEffectInstance> sampleFx() {
+        return List.of(new StatusEffectInstance(StatusEffects.SPEED, 2700, 1), new StatusEffectInstance(StatusEffects.STRENGTH, 2700, 0));
+    }
+
     // ---------- примитивы ----------
+    /** Скруглённый прямоугольник с плавной (сглаженной) дугой: край каждой четверти круга считается по покрытию пикселя. */
     private static void rr(DrawContext c, int x1, int y1, int x2, int y2, int r, int col) {
-        r = Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
+        if (x2 <= x1 || y2 <= y1) return;
+        r = Math.min(r, Math.min(x2 - x1, y2 - y1) / 2);
         if (r < 1) { c.fill(x1, y1, x2, y2, col); return; }
         c.fill(x1, y1 + r, x2, y2 - r, col);
-        for (int i = 0; i < r; i++) {
-            double d = r - i - 0.5;
-            int in = (int) Math.round(r - Math.sqrt(r * r - d * d));
-            c.fill(x1 + in, y1 + i, x2 - in, y1 + i + 1, col);
-            c.fill(x1 + in, y2 - i - 1, x2 - in, y2 - i, col);
+        c.fill(x1 + r, y1, x2 - r, y1 + r, col);
+        c.fill(x1 + r, y2 - r, x2 - r, y2, col);
+        int rgb = col & 0xFFFFFF, alpha = col >>> 24;
+        for (int j = 0; j < r; j++) {
+            int full = r;
+            for (int i = 0; i < r; i++) {
+                double dx = r - i - 0.5, dy = r - j - 0.5;
+                double cov = Math.max(0, Math.min(1, r - Math.sqrt(dx * dx + dy * dy) + 0.5));
+                if (cov >= 1) { full = i; break; }
+                if (cov > 0) {
+                    int pc = (int) Math.round(alpha * cov) << 24 | rgb;
+                    c.fill(x1 + i, y1 + j, x1 + i + 1, y1 + j + 1, pc);
+                    c.fill(x2 - i - 1, y1 + j, x2 - i, y1 + j + 1, pc);
+                    c.fill(x1 + i, y2 - j - 1, x1 + i + 1, y2 - j, pc);
+                    c.fill(x2 - i - 1, y2 - j - 1, x2 - i, y2 - j, pc);
+                }
+            }
+            if (full < r) {
+                c.fill(x1 + full, y1 + j, x1 + r, y1 + j + 1, col);
+                c.fill(x2 - r, y1 + j, x2 - full, y1 + j + 1, col);
+                c.fill(x1 + full, y2 - j - 1, x1 + r, y2 - j, col);
+                c.fill(x2 - r, y2 - j - 1, x2 - full, y2 - j, col);
+            }
         }
     }
 
@@ -112,50 +143,36 @@ public final class HudRenderer {
 
         // ===== левая колонка: водяной знак с ником, FPS, зелья, клавиши =====
         int lx = 8, ly = 8;
+        boolean sample = mc.currentScreen instanceof ChatScreen; // в чате показываем все элементы, чтобы их можно было двигать
         float pW = HudAnim.p("watermark", AmselianConfig.watermark);
         if (pW > 0.01f) {
-            String brand = "AMSELIAN";
+            String brand = "Amselian";
             String nick = mc.player.getName().getString();
-            int w = 44 + tr.getWidth(brand) + tr.getWidth(nick);
-            int h = ph(null, 14);
+            PlayerListEntry pe = mc.getNetworkHandler() != null ? mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid()) : null;
+            String fps = mc.getCurrentFps() + " FPS", ping = (pe != null ? pe.getLatency() : 0) + " мс";
+            int w = Math.max(44 + tr.getWidth(brand) + tr.getWidth(nick), 24 + tr.getWidth(fps) + 12 + tr.getWidth(ping));
+            int h = ph(null, 28);
             if (ly + h <= limit) {
                 HudLayout.enter(ctx, "watermark", lx, ly);
                 HudAnim.begin(ctx, pW, lx, ly, w, h);
-                panel(ctx, tr, lx, ly, w, 14, null);
-                int cx = lx + 8, cy = ly + 8;
-                rr(ctx, cx, cy, cx + 14, cy + 14, 4, LAV2);
-                bold(ctx, tr, "A", cx + (14 - tr.getWidth("A")) / 2 + 1, cy + 3, DARK);
-                bold(ctx, tr, brand, cx + 20, cy + 3, TEXT);
-                txt(ctx, tr, nick, cx + 20 + tr.getWidth(brand) + 10, cy + 3, SOFT);
+                panel(ctx, tr, lx, ly, w, 28, null);
+                ctx.drawTexture(RenderLayer::getGuiTextured, LOGO, lx + 8, ly + 8, 0f, 0f, 14, 14, 20, 20);
+                bold(ctx, tr, brand, lx + 26, ly + 11, TEXT);
+                txt(ctx, tr, nick, lx + 26 + tr.getWidth(brand) + 10, ly + 11, SOFT);
+                ctx.fill(lx + 8, ly + 26, lx + w - 8, ly + 27, LINE);
+                txt(ctx, tr, fps, lx + 8, ly + 30, SOFT);
+                txt(ctx, tr, ping, lx + w - 8 - tr.getWidth(ping), ly + 30, TEXT);
                 HudAnim.end(ctx);
                 HudLayout.leave(ctx, "watermark", lx, ly, w, h);
                 ly += Math.round((h + gap) * pW);
             }
         }
 
-        float pS = HudAnim.p("wmstats", AmselianConfig.watermark);
-        if (pS > 0.01f) {
-            PlayerListEntry pe = mc.getNetworkHandler() != null ? mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid()) : null;
-            String fps = mc.getCurrentFps() + " FPS", ping = (pe != null ? pe.getLatency() : 0) + " мс";
-            int w = 16 + tr.getWidth(fps) + 12 + tr.getWidth(ping);
-            int h = ph(null, 10);
-            if (ly + h <= limit) {
-                HudLayout.enter(ctx, "wmstats", lx, ly);
-                HudAnim.begin(ctx, pS, lx, ly, w, h);
-                panel(ctx, tr, lx, ly, w, 10, null);
-                txt(ctx, tr, fps, lx + 8, ly + 9, SOFT);
-                txt(ctx, tr, ping, lx + 8 + tr.getWidth(fps) + 12, ly + 9, TEXT);
-                HudAnim.end(ctx);
-                HudLayout.leave(ctx, "wmstats", lx, ly, w, h);
-                ly += Math.round((h + gap) * pS);
-            }
-        }
-
         List<StatusEffectInstance> liveFx = new ArrayList<>(mc.player.getStatusEffects());
         if (!liveFx.isEmpty()) HudAnim.lastEffects = liveFx;
-        float pF = HudAnim.p("effects", AmselianConfig.effects && !liveFx.isEmpty());
-        if (pF > 0.01f && HudAnim.lastEffects != null && !HudAnim.lastEffects.isEmpty()) {
-            List<StatusEffectInstance> list = HudAnim.lastEffects;
+        float pF = HudAnim.p("effects", AmselianConfig.effects && (!liveFx.isEmpty() || sample));
+        if (pF > 0.01f) {
+            List<StatusEffectInstance> list = (HudAnim.lastEffects != null && !HudAnim.lastEffects.isEmpty()) ? HudAnim.lastEffects : sampleFx();
             int n = Math.min(5, list.size());
             int w = 128;
             int h = ph("Зелья", n * 12);
@@ -226,7 +243,7 @@ public final class HudRenderer {
             updateCooldowns(mc);
             List<Integer> busy = new ArrayList<>();
             for (int i = 0; i < 9; i++) if (CD_PREV[i] > 0f) busy.add(i);
-            float pCd = HudAnim.p("cooldown", AmselianConfig.hudCooldown);
+            float pCd = HudAnim.p("cooldown", AmselianConfig.hudCooldown && (!busy.isEmpty() || sample));
             int rows = Math.max(1, busy.size());
             int w = 150, h = ph("Перезарядка", rows * 12);
             int cdx = sw / 2 - w / 2, cdy = sh - 40 - h - gap;
@@ -235,7 +252,8 @@ public final class HudRenderer {
                 HudAnim.begin(ctx, pCd, cdx, cdy, w, h);
                 panel(ctx, tr, cdx, cdy, w, rows * 12, "Перезарядка");
                 if (busy.isEmpty()) {
-                    txt(ctx, tr, "Всё готово", cdx + 8, cdy + 18, MUTED);
+                    txt(ctx, tr, sample ? "Ender Pearl" : "Всё готово", cdx + 8, cdy + 18, sample ? TEXT : MUTED);
+                    if (sample) txt(ctx, tr, "0.8 с", cdx + w - 8 - tr.getWidth("0.8 с"), cdy + 18, SOFT);
                 } else {
                     for (int r = 0; r < busy.size(); r++) {
                         int slot = busy.get(r);
@@ -346,8 +364,8 @@ public final class HudRenderer {
         }
         LivingEntity liveT = mc.targetedEntity instanceof LivingEntity lt && lt.isAlive() ? lt : null;
         if (liveT != null) HudAnim.lastTarget = liveT;
-        float pT = HudAnim.p("target", AmselianConfig.target && liveT != null);
-        LivingEntity t = HudAnim.lastTarget;
+        float pT = HudAnim.p("target", AmselianConfig.target && (liveT != null || sample));
+        LivingEntity t = liveT != null ? liveT : (sample ? mc.player : HudAnim.lastTarget);
         if (pT > 0.01f && t != null) {
             int h = ph("Цель", 30);
             if (ry + h <= limit) {
@@ -382,9 +400,9 @@ public final class HudRenderer {
             }
         }
         if (!liveMates.isEmpty()) HudAnim.lastMates = liveMates;
-        float pM = HudAnim.p("team", AmselianConfig.hudTeam && !liveMates.isEmpty());
-        if (pM > 0.01f && HudAnim.lastMates != null) {
-            List<PlayerEntity> mates = HudAnim.lastMates;
+        float pM = HudAnim.p("team", AmselianConfig.hudTeam && (!liveMates.isEmpty() || sample));
+        if (pM > 0.01f && (HudAnim.lastMates != null || sample)) {
+            List<PlayerEntity> mates = (HudAnim.lastMates != null && !HudAnim.lastMates.isEmpty()) ? HudAnim.lastMates : List.<PlayerEntity>of(mc.player);
             if (!mates.isEmpty()) {
                 int h = ph("Команда", mates.size() * 12);
                 if (ry + h <= limit) {
