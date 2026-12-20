@@ -4,18 +4,19 @@ import com.amselian.visuals.Freelook;
 import net.minecraft.client.render.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArgs;
-import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Mixin(Camera.class)
 public abstract class CameraMixin {
-    // Подменяем углы камеры (первый вызов setRotation в update) на углы свободной камеры.
-    @ModifyArgs(method = "update(Lnet/minecraft/world/BlockView;Lnet/minecraft/entity/Entity;ZZF)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;setRotation(FF)V", ordinal = 0), require = 0)
-    private void amselian$freelook(Args args) {
-        if (Freelook.active) {
-            args.set(0, Freelook.yaw);
-            args.set(1, Freelook.pitch);
-        }
+    // Камера каждый кадр вызывает setRotation(yaw, pitch). Подменяем углы на углы свободной камеры,
+    // пока freelook включён. Подключаемся напрямую к setRotation: это надёжнее, чем цепляться к update().
+    @ModifyVariable(method = "setRotation(FF)V", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
+    private float amselian$yaw(float yaw) {
+        return Freelook.active ? Freelook.yaw : yaw;
+    }
+
+    @ModifyVariable(method = "setRotation(FF)V", at = @At("HEAD"), argsOnly = true, ordinal = 1, require = 0)
+    private float amselian$pitch(float pitch) {
+        return Freelook.active ? Freelook.pitch : pitch;
     }
 }
