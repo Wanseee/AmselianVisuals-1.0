@@ -72,6 +72,12 @@ public final class HudRenderer {
         }
     }
 
+    /** Полупрозрачная вертикальная палочка-разделитель. Возвращает x, с которого можно продолжать текст. */
+    private static int separator(DrawContext c, int x, int y, int h) {
+        c.fill(x, y + 4, x + 1, y + h - 4, 0x55B69CFF);
+        return x + 8;
+    }
+
     private static void keyCell(DrawContext c, TextRenderer tr, int x, int y, int w, int h, String label, boolean on) {
         rr(c, x, y, x + w, y + h, 4, on ? LAV2 : SLOT);
         if (label == null || label.isEmpty()) return;
@@ -150,18 +156,24 @@ public final class HudRenderer {
             String nick = mc.player.getName().getString();
             PlayerListEntry pe = mc.getNetworkHandler() != null ? mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid()) : null;
             String fps = mc.getCurrentFps() + " FPS", ping = (pe != null ? pe.getLatency() : 0) + " мс";
-            int w = Math.max(44 + tr.getWidth(brand) + tr.getWidth(nick), 24 + tr.getWidth(fps) + 12 + tr.getWidth(ping));
-            int h = ph(null, 28);
+            int w = 8 + 12 + 5 + tr.getWidth(brand) + 7 + 1 + 7 + tr.getWidth(nick) + 7 + 1 + 7 + tr.getWidth(fps) + 7 + 1 + 7 + tr.getWidth(ping) + 8;
+            int h = 18;
             if (ly + h <= limit) {
                 HudLayout.enter(ctx, "watermark", lx, ly);
                 HudAnim.begin(ctx, pW, lx, ly, w, h);
-                panel(ctx, tr, lx, ly, w, 28, null);
-                ctx.drawTexture(RenderLayer::getGuiTextured, LOGO, lx + 8, ly + 8, 0f, 0f, 14, 14, 20, 20);
-                bold(ctx, tr, brand, lx + 26, ly + 11, TEXT);
-                txt(ctx, tr, nick, lx + 26 + tr.getWidth(brand) + 10, ly + 11, SOFT);
-                ctx.fill(lx + 8, ly + 26, lx + w - 8, ly + 27, LINE);
-                txt(ctx, tr, fps, lx + 8, ly + 30, SOFT);
-                txt(ctx, tr, ping, lx + w - 8 - tr.getWidth(ping), ly + 30, TEXT);
+                rr(ctx, lx, ly, lx + w, ly + h, 6, 0xB8121016);
+                ctx.drawTexture(RenderLayer::getGuiTextured, LOGO, lx + 8, ly + 3, 0f, 0f, 12, 12, 20, 20);
+                int x = lx + 25;
+                bold(ctx, tr, brand, x, ly + 5, TEXT);
+                x += tr.getWidth(brand) + 7;
+                x = separator(ctx, x, ly, h);
+                txt(ctx, tr, nick, x, ly + 5, SOFT);
+                x += tr.getWidth(nick) + 7;
+                x = separator(ctx, x, ly, h);
+                txt(ctx, tr, fps, x, ly + 5, SOFT);
+                x += tr.getWidth(fps) + 7;
+                x = separator(ctx, x, ly, h);
+                txt(ctx, tr, ping, x, ly + 5, TEXT);
                 HudAnim.end(ctx);
                 HudLayout.leave(ctx, "watermark", lx, ly, w, h);
                 ly += Math.round((h + gap) * pW);
@@ -170,17 +182,18 @@ public final class HudRenderer {
 
         List<StatusEffectInstance> liveFx = new ArrayList<>(mc.player.getStatusEffects());
         if (!liveFx.isEmpty()) HudAnim.lastEffects = liveFx;
-        float pF = HudAnim.p("effects", AmselianConfig.effects && (!liveFx.isEmpty() || sample));
+        float pF = HudAnim.p("effects", AmselianConfig.effects);
         if (pF > 0.01f) {
-            List<StatusEffectInstance> list = (HudAnim.lastEffects != null && !HudAnim.lastEffects.isEmpty()) ? HudAnim.lastEffects : sampleFx();
-            int n = Math.min(5, list.size());
+            List<StatusEffectInstance> list = !liveFx.isEmpty() ? liveFx : (sample ? sampleFx() : List.<StatusEffectInstance>of());
+            int n = Math.max(1, Math.min(5, list.size()));
             int w = 128;
             int h = ph("Зелья", n * 12);
             if (ly + h <= limit) {
                 HudLayout.enter(ctx, "effects", lx, ly);
                 HudAnim.begin(ctx, pF, lx, ly, w, h);
                 panel(ctx, tr, lx, ly, w, n * 12, "Зелья");
-                for (int i = 0; i < n; i++) {
+                if (list.isEmpty()) txt(ctx, tr, "Нет эффектов", lx + 8, ly + 19, MUTED);
+                for (int i = 0; i < Math.min(5, list.size()); i++) {
                     StatusEffectInstance e = list.get(i);
                     int y = ly + 18 + i * 12;
                     String label = tr.trimToWidth(Text.translatable(e.getTranslationKey()).getString(), 72);
@@ -243,7 +256,7 @@ public final class HudRenderer {
             updateCooldowns(mc);
             List<Integer> busy = new ArrayList<>();
             for (int i = 0; i < 9; i++) if (CD_PREV[i] > 0f) busy.add(i);
-            float pCd = HudAnim.p("cooldown", AmselianConfig.hudCooldown && (!busy.isEmpty() || sample));
+            float pCd = HudAnim.p("cooldown", AmselianConfig.hudCooldown);
             int rows = Math.max(1, busy.size());
             int w = 150, h = ph("Перезарядка", rows * 12);
             int cdx = sw / 2 - w / 2, cdy = sh - 40 - h - gap;
