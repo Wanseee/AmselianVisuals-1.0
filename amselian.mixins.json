@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.amselian.visuals.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["InGameHudMixin", "ClientWorldMixin", "MinecraftClientMixin", "CameraMixin", "EntityMixin", "PlayerEntityRendererMixin", "HeldItemRendererMixin", "LivingEntityMixin", "GameRendererMixin", "ParticleManagerMixin", "ItemEntityRendererMixin", "ChatHudMixin", "PlayerListHudMixin", "DebugHudMixin", "GameRendererFovMixin", "MouseMixin", "WorldRendererMixin", "GameRendererAspectMixin", "HandledScreenAccessor"],
+  "injectors": { "defaultRequire": 0 }
+}

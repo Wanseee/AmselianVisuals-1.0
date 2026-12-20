@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "amselian_visuals",
+  "version": "${version}",
+  "name": "AMSELIAN VISUALS",
+  "description": "Визуальный клиентский мод: интерфейс, эффекты ударов, трейлы, прицел и небо. Не даёт преимущества в бою.",
+  "authors": ["AMSELIAN"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": { "client": ["com.amselian.visuals.AmselianVisuals"] },
+  "mixins": ["amselian.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
