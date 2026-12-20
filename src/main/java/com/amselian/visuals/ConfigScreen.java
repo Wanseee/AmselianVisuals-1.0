@@ -1,5 +1,7 @@
 package com.amselian.visuals;
 
+import net.minecraft.util.math.MathHelper;
+
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.util.Identifier;
@@ -52,6 +54,10 @@ public class ConfigScreen extends Screen {
     private long openedAt = System.currentTimeMillis();
     private long settingsAt = 0L;
     private static float anim(long since) { return Math.min(1f, (System.currentTimeMillis() - since) / 220f); }
+    // Полная палитра: оттенок, насыщенность, яркость (0..1) и что сейчас тянем мышью (0 — ничего, 1 — квадрат, 2 — полоска).
+    private boolean picker = false;
+    private float pH = 0f, pS = 0f, pV = 1f;
+    private int pDrag = 0;
     private boolean nameFocus = false;
     private String cfgName = "";
     private List<String> saved = new ArrayList<>();
@@ -605,17 +611,23 @@ public class ConfigScreen extends Screen {
     }
 
     private int panelX() { return x0 + SW + (ww - SW - 180) / 2; }
-    private int panelY() { return y0 + (wh - 112) / 2; }
+    private int panelY() { return y0 + (wh - panelH()) / 2; }
+    private int panelH() { return picker && settings != null && settings.opts.color() != null ? 198 : 112; }
 
     private void renderSettings(DrawContext ctx) {
         Opts o = settings.opts;
         int px = panelX(), py = panelY();
         rr(ctx, x0, y0, x0 + ww, y0 + wh, 8, 0x99000000);
-        HudAnim.begin(ctx, anim(settingsAt), px, py, 181, 113);
-        rr(ctx, px - 1, py - 1, px + 181, py + 113, 9, 0xFF3A2F5A);
-        rr(ctx, px, py, px + 180, py + 112, 8, FIELD);
+        HudAnim.begin(ctx, anim(settingsAt), px, py, 181, panelH() + 1);
+        rr(ctx, px - 1, py - 1, px + 181, py + panelH() + 1, 9, 0xFF3A2F5A);
+        rr(ctx, px, py, px + 180, py + panelH(), 8, FIELD);
         bold(ctx, settings.name, px + 10, py + 8, LAV);
         txt(ctx, o.color() != null ? "Цвет" : fieldLabel(), px + 10, py + 26, MUTED);
+        if (o.color() != null) {
+            rr(ctx, px + 118, py + 24, px + 170, py + 36, 5, 0xFF241C34);
+            String bl = picker ? "Назад" : "Палитра";
+            txt(ctx, bl, px + 144 - textRenderer.getWidth(bl) / 2, py + 26, TEXT);
+        }
         int cur = o.color() != null ? o.color().getAsInt() : -1;
         if (o.color() == null) {
             if (hasField()) nickField(ctx, px, py);
@@ -633,35 +645,121 @@ public class ConfigScreen extends Screen {
                 rr(ctx, sx, sy, sx + sz, sy + sz, 4, 0xFF000000 | col);
             }
         }
-        txt(ctx, "Режим", px + 10, py + 60, MUTED);
-        rr(ctx, px + 10, py + 72, px + 170, py + 88, 6, 0xFF241C34);
+        int my0 = picker && o.color() != null ? 150 : 60;
+        if (picker && o.color() != null) drawPicker(ctx, px, py);
+        txt(ctx, "Режим", px + 10, py + my0, MUTED);
+        rr(ctx, px + 10, py + my0 + 12, px + 170, py + my0 + 28, 6, 0xFF241C34);
         String[] modes = o.modes();
         String label = "< " + modes[o.mode().getAsInt() % modes.length] + " >";
-        txt(ctx, label, px + 90 - textRenderer.getWidth(label) / 2, py + 77, TEXT);
-        txt(ctx, "ПКМ / Esc — закрыть", px + 10, py + 98, MUTED);
+        txt(ctx, label, px + 90 - textRenderer.getWidth(label) / 2, py + my0 + 17, TEXT);
+        txt(ctx, "ПКМ / Esc — закрыть", px + 10, py + my0 + 38, MUTED);
         HudAnim.end(ctx);
     }
 
     private boolean panelClick(double mx, double my, int button) {
         int px = panelX(), py = panelY();
         Opts o = settings.opts;
-        if (button == 1 || !in(mx, my, px, py, px + 180, py + 112)) { settings = null; nickFocus = false; return true; }
+        if (button == 1 || !in(mx, my, px, py, px + 180, py + panelH())) { settings = null; nickFocus = false; return true; }
         nickFocus = hasField() && in(mx, my, px + 10, py + 36, px + 170, py + 52);
         if (nickFocus) return true;
+        if (o.color() != null && in(mx, my, px + 118, py + 24, px + 170, py + 36)) {
+            picker = !picker;
+            if (picker) pickFromColor(o.color().getAsInt() == -1 ? 0xFFFFFF : o.color().getAsInt());
+            return true;
+        }
+        if (picker && o.color() != null) {
+            if (in(mx, my, px + 10, py + 58, px + 130, py + 134)) { pDrag = 1; dragPicker(mx, my); return true; }
+            if (in(mx, my, px + 138, py + 58, px + 148, py + 134)) { pDrag = 2; dragPicker(mx, my); return true; }
+        }
         int cnt = o.rainbow() ? PALETTE.length + 1 : PALETTE.length, sp = cnt > 8 ? 17 : 20, sz = cnt > 8 ? 13 : 14;
         for (int i = 0; i < cnt; i++) {
             int sx = px + 10 + i * sp;
             if (o.color() != null && in(mx, my, sx, py + 38, sx + sz, py + 52)) {
                 o.setColor().accept(i < PALETTE.length ? PALETTE[i] : -1);
+                if (picker && i < PALETTE.length) pickFromColor(PALETTE[i]);
                 AmselianConfig.save();
                 return true;
             }
         }
-        if (in(mx, my, px + 10, py + 72, px + 170, py + 88)) {
+        int my0 = picker && o.color() != null ? 150 : 60;
+        if (in(mx, my, px + 10, py + my0 + 12, px + 170, py + my0 + 28)) {
             o.setMode().accept((o.mode().getAsInt() + 1) % o.modes().length);
             AmselianConfig.save();
         }
         return true;
+    }
+
+    // ---------- полная палитра ----------
+    private void drawPicker(DrawContext ctx, int px, int py) {
+        int sx = px + 10, sy = py + 58, sw = 120, sh = 76;
+        rr(ctx, sx - 1, sy - 1, sx + sw + 1, sy + sh + 1, 3, 0xFF3A2F5A);
+        for (int i = 0; i < sw; i += 4) {
+            for (int j = 0; j < sh; j += 4) {
+                float s = (i + 2f) / sw, v = 1f - (j + 2f) / sh;
+                ctx.fill(sx + i, sy + j, sx + i + 4, sy + j + 4, 0xFF000000 | MathHelper.hsvToRgb(pH, s, v));
+            }
+        }
+        int mx2 = sx + Math.round(pS * (sw - 1)), my2 = sy + Math.round((1 - pV) * (sh - 1));
+        rr(ctx, mx2 - 3, my2 - 3, mx2 + 3, my2 + 3, 2, 0xFFFFFFFF);
+        rr(ctx, mx2 - 2, my2 - 2, mx2 + 2, my2 + 2, 1, 0xFF000000 | pickedRgb());
+
+        int hx = px + 138;
+        for (int j = 0; j < sh; j += 2) {
+            ctx.fill(hx, sy + j, hx + 10, sy + j + 2, 0xFF000000 | MathHelper.hsvToRgb((j + 1f) / sh, 1f, 1f));
+        }
+        int hy = sy + Math.round(pH * (sh - 1));
+        ctx.fill(hx - 2, hy - 1, hx + 12, hy + 1, 0xFFFFFFFF);
+
+        rr(ctx, px + 156, py + 58, px + 170, py + 74, 4, 0xFF000000 | pickedRgb());
+        txt(ctx, String.format("#%06X", pickedRgb()), px + 10, py + 142, TEXT);
+    }
+
+    private int pickedRgb() { return MathHelper.hsvToRgb(pH, pS, pV) & 0xFFFFFF; }
+
+    private void pickFromColor(int c) {
+        float r = ((c >> 16) & 255) / 255f, g = ((c >> 8) & 255) / 255f, b = (c & 255) / 255f;
+        float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b)), d = max - min;
+        float h = 0f;
+        if (d > 0) {
+            if (max == r) h = ((g - b) / d) % 6f;
+            else if (max == g) h = (b - r) / d + 2f;
+            else h = (r - g) / d + 4f;
+            h /= 6f;
+            if (h < 0) h += 1f;
+        }
+        pH = h;
+        pS = max == 0 ? 0f : d / max;
+        pV = max;
+    }
+
+    private void dragPicker(double mx, double my) {
+        int px = panelX(), py = panelY();
+        if (pDrag == 1) {
+            pS = (float) Math.max(0, Math.min(1, (mx - (px + 10)) / 120.0));
+            pV = (float) Math.max(0, Math.min(1, 1 - (my - (py + 58)) / 76.0));
+        } else if (pDrag == 2) {
+            pH = (float) Math.max(0, Math.min(1, (my - (py + 58)) / 76.0));
+        }
+        settings.opts.setColor().accept(pickedRgb());
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (settings != null && pDrag != 0 && button == 0) {
+            dragPicker(mx, my);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (pDrag != 0) {
+            pDrag = 0;
+            AmselianConfig.save();
+            return true;
+        }
+        return super.mouseReleased(mx, my, button);
     }
 
     // ---------- ввод ----------
@@ -679,6 +777,7 @@ public class ConfigScreen extends Screen {
                     if (in(mx, my, itemX(i), itemY(i), itemX(i) + colW(), itemY(i) + 29) && v.get(i).opts != null) {
                         settings = v.get(i);
                         settingsAt = System.currentTimeMillis();
+                        picker = false;
                         return true;
                     }
                 }
