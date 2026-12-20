@@ -1,10 +1,9 @@
 package com.amselian.visuals;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.ItemEntity;
 import org.joml.Quaternionf;
-
-import java.util.Random;
 
 /**
  * Item Physics: выброшенные предметы лежат плашмя на земле под случайным углом, а в полёте кувыркаются
@@ -23,9 +22,23 @@ public final class ItemPhysics {
     }
 
     /** true — выполнить обычную (ванильную) анимацию. */
+    /** Дальше этого расстояния (в блоках) предметы рисуются ванильно: там физика всё равно не видна, а нагрузка большая. */
+    private static final double MAX_DIST_SQ = 24.0 * 24.0;
+
     public static boolean useVanilla() {
         if (!AmselianConfig.itemPhysics || entity == null) return true;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player == null || entity.squaredDistanceTo(mc.player) > MAX_DIST_SQ) return true;
         return AmselianConfig.itemPhysicsMode == 1 && !grounded();
+    }
+
+    /** Детерминированное псевдослучайное число в [0, 1) из UUID и номера — без создания объектов Random на каждый кадр. */
+    private static float rnd(long seed, int k) {
+        long x = seed + k * 0x9E3779B97F4A7C15L;
+        x = (x ^ (x >>> 30)) * 0xBF58476D1CE4E5B9L;
+        x = (x ^ (x >>> 27)) * 0x94D049BB133111EBL;
+        x ^= x >>> 31;
+        return (x >>> 40) * (1f / (1L << 24));
     }
 
     public static void translate(MatrixStack m) {
@@ -34,8 +47,8 @@ public final class ItemPhysics {
 
     public static void rotate(MatrixStack m) {
         ItemEntity e = entity;
-        Random r = new Random(e.getUuid().getLeastSignificantBits());
-        float a = r.nextFloat() * 6.2831855f, b = r.nextFloat() * 6.2831855f, c = r.nextFloat() * 6.2831855f;
+        long seed = e.getUuid().getLeastSignificantBits();
+        float a = rnd(seed, 1) * 6.2831855f, b = rnd(seed, 2) * 6.2831855f, c = rnd(seed, 3) * 6.2831855f;
         Quaternionf q = new Quaternionf();
         if (grounded()) {
             q.rotateY(a).rotateX(-1.5707964f); // плашмя, случайный поворот
