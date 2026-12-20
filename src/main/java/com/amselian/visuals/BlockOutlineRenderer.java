@@ -1,6 +1,7 @@
 package com.amselian.visuals;
 
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.client.MinecraftClient;
@@ -74,22 +75,28 @@ public final class BlockOutlineRenderer {
         }
     }
 
-    public static void render(WorldRenderContext ctx) {
+    /** Регистрирует обводку в том же месте, где игра рисует свою: вместо её обводки рисуем нашу. */
+    public static void init() {
+        WorldRenderEvents.BLOCK_OUTLINE.register((ctx, outline) -> !draw(ctx));
+    }
+
+    /** true — обводка нарисована, и встроенную надо скрыть. */
+    private static boolean draw(WorldRenderContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (!AmselianConfig.blockOutline || mc.world == null || mc.player == null || ctx.consumers() == null) return;
+        if (!AmselianConfig.blockOutline || mc.world == null || mc.player == null || ctx.consumers() == null) return false;
         // Тот же блок, который игра подсвечивает по прицелу.
         HitResult hr = mc.crosshairTarget;
-        if (!(hr instanceof BlockHitResult bhr) || hr.getType() != HitResult.Type.BLOCK) return;
+        if (!(hr instanceof BlockHitResult bhr) || hr.getType() != HitResult.Type.BLOCK) return false;
         BlockPos pos = bhr.getBlockPos();
         BlockState st = mc.world.getBlockState(pos);
-        if (st.isAir()) return;
+        if (st.isAir()) return false;
         VoxelShape shape = st.getOutlineShape(mc.world, pos, ShapeContext.of(mc.player));
-        if (shape.isEmpty()) return;
+        if (shape.isEmpty()) return false;
 
-        Camera cam = mc.gameRenderer.getCamera();
-        Vec3d cp = cam.getPos();
-        MatrixStack ms = new MatrixStack();
-        ms.multiply(cam.getRotation().conjugate(new Quaternionf()));
+        // Матрица и камера те же, что у встроенной обводки: камера уже учтена в стеке, добавляем только смещение блока.
+        Vec3d cp = ctx.camera().getPos();
+        MatrixStack ms = ctx.matrixStack();
+        ms.push();
         ms.translate(pos.getX() - cp.x, pos.getY() - cp.y, pos.getZ() - cp.z);
         VertexConsumerProvider vcp = ctx.consumers();
         double t = (System.currentTimeMillis() % 1_000_000L) / 1000.0;
@@ -98,6 +105,8 @@ public final class BlockOutlineRenderer {
 
         List<Box> boxes = shape.getBoundingBoxes();
         for (Box b : boxes) draw(vcp, ms, b.expand(0.004), pos, t, mode, base);
+        ms.pop();
+        return true;
     }
 
     private static void draw(VertexConsumerProvider vcp, MatrixStack ms, Box b, BlockPos pos, double t, int mode, int base) {
