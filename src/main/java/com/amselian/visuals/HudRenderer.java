@@ -130,19 +130,26 @@ public final class HudRenderer {
         if (AmselianConfig.hudBinds) {
             KeyBinding[] keys = {AmselianVisuals.menuKey(), mc.options.sprintKey, mc.options.sneakKey};
             String[] names = {"Меню AMSELIAN", "Бег", "Подкрадывание"};
+            String[] labels = new String[keys.length];
+            int nameW = 0, keyW = 0;
+            for (int i = 0; i < keys.length; i++) {
+                nameW = Math.max(nameW, tr.getWidth(names[i]));
+                if (keys[i] == null) continue;
+                labels[i] = tr.trimToWidth(keys[i].getBoundKeyLocalizedText().getString(), 90);
+                keyW = Math.max(keyW, tr.getWidth(labels[i]) + 8);
+            }
             int h = ph("Список биндов", keys.length * 12);
             if (ly + h <= limit) {
-                int w = 124;
+                int w = Math.max(124, 8 + nameW + 12 + keyW + 8);
                 HudLayout.enter(ctx, "binds", lx, ly);
                 panel(ctx, tr, lx, ly, w, keys.length * 12, "Список биндов");
                 for (int i = 0; i < keys.length; i++) {
                     int ry = ly + 18 + i * 12;
                     txt(ctx, tr, names[i], lx + 8, ry + 1, TEXT);
                     if (keys[i] == null) continue;
-                    String k = tr.trimToWidth(keys[i].getBoundKeyLocalizedText().getString(), 42);
-                    int kw = tr.getWidth(k) + 8;
+                    int kw = tr.getWidth(labels[i]) + 8;
                     rr(ctx, lx + w - 8 - kw, ry, lx + w - 8, ry + 11, 3, PILL);
-                    txt(ctx, tr, k, lx + w - 8 - kw + 4, ry + 2, 0xFFD6B8FF);
+                    txt(ctx, tr, labels[i], lx + w - 8 - kw + 4, ry + 2, 0xFFD6B8FF);
                 }
                 HudLayout.leave(ctx, "binds", lx, ly, w, h);
                 ly += h + gap;
